@@ -1,0 +1,85 @@
+module Checksumdir
+  class Manifest
+    Entry = Struct.new(:hash, :path, keyword_init: true)
+
+    DEFAULT_IGNORE_DIRS = %w[.git .hg .svn].freeze
+
+    def self.generate(root, ignores: [], algorithm: "sha256")
+      root = File.expand_path(root)
+      entries = []
+      Find.find(root) do |p|
+        if File.directory?(p)
+          if p != root
+            rel = relative_path(root, p)
+            if ignored?(rel, ignores) || DEFAULT_IGNORE_DIRS.include?(File.basename(p))
+              Find.prune
+              next
+            end
+          end
+          next
+        end
+        rel = relative_path(root, p)
+        next if rel.nil? || rel.empty?
+        next if ignored?(rel, ignores)
+        next if DEFAULT_IGNORE_DIRS.include?(File.basename(File.dirname(p)))
+        h = Hasher.digest(p, algorithm: algorithm)
+        entries << Entry.new(hash: h, path: rel) unless h.nil?
+      end
+      entries.sort_by(&:path)
+    end
+
+    def self.parse(text)
+      entries = []
+      text.to_s.each_line do |line|
+        line = line.strip
+        next if line.empty? || line.start_with?("#")
+        if line =~ /^([0-9a-fA-F]+)\s+\*?(.+)$/
+          entries << Entry.new(hash: $1.downcase, path: $2.strip)
+        end
+      end
+      entries
+    end
+
+    def self.verify(entries, root, algorithm: "sha256")
+      root = File.expand_path(root)
+      results = []
+      entries.each do |e|
+        full = File.join(root, e.path)
+        if !File.exist?(full) || File.directory?(full)
+          results << { entry: e, status: :missing }
+        else
+          actual = Hasher.digest(full, algorithm: algorithm)
+          if actual == e.hash.to_s.downcase
+            results << { entry: e, status: :ok }
+          else
+            results << { entry: e, status: :mismatch, actual: actual }
+          end
+        end
+      end
+      results
+    end
+
+    def self.format(entries)
+      return "" if entries.nil? || entries.empty?
+      entries.map { |e| "#{e.hash}  #{e.path}" }.join("\n") + "\n"
+    end
+
+    def self.relative_path(root, p)
+      root = root.to_s.chomp(File::SEPARATOR)
+      if p == root
+        ""
+      elsif p.to_s.start_with?(root + File::SEPARATOR)
+        p.to_s[(root.length + 1)..]
+      else
+        p.to_s
+      end
+    end
+
+    def self.ignored?(rel, ignores)
+      (ignores || []).any? do |pat|
+        File.fnmatch?(pat, rel, File::FNM_PATHNAME | File::FNM_DOTMATCH) ||
+          File.fnmatch?(pat, File.basename(rel), File::FNM_DOTMATCH)
+      end
+    end
+  end
+end

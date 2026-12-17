@@ -20,8 +20,11 @@ module Checksumdir
       else
         STDERR.puts "Unknown command: #{@argv.first}"
         print_help
-        1
+        2
       end
+    rescue OptionParser::ParseError, ArgumentError => e
+      STDERR.puts "error: #{e.message}"
+      2
     rescue => e
       STDERR.puts "error: #{e.message}"
       1
@@ -40,6 +43,9 @@ module Checksumdir
       end
       parser.parse!(args)
       dir = args.shift || "."
+      raise ArgumentError, "unexpected arguments: #{args.join(" ")}" unless args.empty?
+      raise ArgumentError, "not a directory: #{dir}" unless File.directory?(dir)
+      validate_algorithm!(opts[:algorithm])
       entries = Manifest.generate(dir, ignores: opts[:ignores], algorithm: opts[:algorithm])
       text = Manifest.format(entries)
       if opts[:output]
@@ -62,10 +68,13 @@ module Checksumdir
       parser.parse!(args)
       manifest_path = args.shift
       dir = args.shift || "."
+      raise ArgumentError, "unexpected arguments: #{args.join(" ")}" unless args.empty?
       unless manifest_path && File.exist?(manifest_path)
         STDERR.puts "manifest file required and must exist"
         return 2
       end
+      raise ArgumentError, "not a directory: #{dir}" unless File.directory?(dir)
+      validate_algorithm!(opts[:algorithm])
       entries = Manifest.parse(File.read(manifest_path))
       results = Manifest.verify(entries, dir, algorithm: opts[:algorithm])
       ok = true
@@ -110,6 +119,12 @@ module Checksumdir
           -h, --help             show this help
           -v, --version          show version
       HELP
+    end
+
+    def validate_algorithm!(name)
+      Digest.const_get(name.to_s.upcase)
+    rescue NameError
+      raise ArgumentError, "unknown hash algorithm: #{name}"
     end
   end
 end

@@ -5,6 +5,7 @@ module Checksumdir
     DEFAULT_IGNORE_DIRS = %w[.git .hg .svn].freeze
 
     def self.generate(root, ignores: [], algorithm: "sha256")
+      Hasher.validate_algorithm!(algorithm)
       root = File.expand_path(root)
       entries = []
       Find.find(root) do |p|
@@ -41,9 +42,14 @@ module Checksumdir
     end
 
     def self.verify(entries, root, algorithm: "sha256")
+      Hasher.validate_algorithm!(algorithm)
       root = File.expand_path(root)
       results = []
       entries.each do |e|
+        unless safe_path?(e.path)
+          results << { entry: e, status: :invalid }
+          next
+        end
         full = File.join(root, e.path)
         if !File.exist?(full) || File.directory?(full)
           results << { entry: e, status: :missing }
@@ -80,6 +86,13 @@ module Checksumdir
         File.fnmatch?(pat, rel, File::FNM_PATHNAME | File::FNM_DOTMATCH) ||
           File.fnmatch?(pat, File.basename(rel), File::FNM_DOTMATCH)
       end
+    end
+
+    def self.safe_path?(path)
+      return false unless path.is_a?(String)
+      return false if path.empty? || path.include?("\0")
+      return false if path.start_with?("/") || path.start_with?("\\")
+      !path.split(/[\/\\]/).include?("..")
     end
   end
 end

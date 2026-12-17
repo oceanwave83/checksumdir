@@ -45,7 +45,7 @@ module Checksumdir
       dir = args.shift || "."
       raise ArgumentError, "unexpected arguments: #{args.join(" ")}" unless args.empty?
       raise ArgumentError, "not a directory: #{dir}" unless File.directory?(dir)
-      validate_algorithm!(opts[:algorithm])
+      Hasher.validate_algorithm!(opts[:algorithm])
       entries = Manifest.generate(dir, ignores: opts[:ignores], algorithm: opts[:algorithm])
       text = Manifest.format(entries)
       if opts[:output]
@@ -74,7 +74,7 @@ module Checksumdir
         return 2
       end
       raise ArgumentError, "not a directory: #{dir}" unless File.directory?(dir)
-      validate_algorithm!(opts[:algorithm])
+      Hasher.validate_algorithm!(opts[:algorithm])
       entries = Manifest.parse(File.read(manifest_path))
       results = Manifest.verify(entries, dir, algorithm: opts[:algorithm])
       ok = true
@@ -83,12 +83,13 @@ module Checksumdir
         when :ok then puts "OK       #{r[:entry].path}"
         when :missing then (puts "MISSING  #{r[:entry].path}"; ok = false)
         when :mismatch then (puts "FAILED   #{r[:entry].path} (expected #{r[:entry].hash}, got #{r[:actual]})"; ok = false)
+        when :invalid then (puts "INVALID  #{r[:entry].path}"; ok = false)
         end
       end
       if opts[:strict]
         actual_entries = Manifest.generate(dir, ignores: opts[:ignores], algorithm: opts[:algorithm])
         actual_paths = actual_entries.map(&:path).to_set
-        manifest_paths = entries.map(&:path).to_set
+        manifest_paths = entries.select { |e| Manifest.safe_path?(e.path) }.map(&:path).to_set
         (actual_paths - manifest_paths).sort.each do |x|
           puts "EXTRA    #{x}"
           ok = false
@@ -122,9 +123,7 @@ module Checksumdir
     end
 
     def validate_algorithm!(name)
-      Digest.const_get(name.to_s.upcase)
-    rescue NameError
-      raise ArgumentError, "unknown hash algorithm: #{name}"
+      Hasher.validate_algorithm!(name)
     end
   end
 end

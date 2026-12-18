@@ -69,7 +69,7 @@ module Checksumdir
       manifest_path = args.shift
       dir = args.shift || "."
       raise ArgumentError, "unexpected arguments: #{args.join(" ")}" unless args.empty?
-      unless manifest_path && File.exist?(manifest_path)
+      unless manifest_path && File.file?(manifest_path)
         STDERR.puts "manifest file required and must exist"
         return 2
       end

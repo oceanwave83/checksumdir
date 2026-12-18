@@ -12,7 +12,7 @@ module Checksumdir
         if File.directory?(p)
           if p != root
             rel = relative_path(root, p)
-            if ignored?(rel, ignores) || DEFAULT_IGNORE_DIRS.include?(File.basename(p))
+            if rel.nil? || rel.empty? || !safe_path?(rel) || ignored?(rel, ignores) || DEFAULT_IGNORE_DIRS.include?(File.basename(p))
               Find.prune
               next
             end
@@ -21,6 +21,7 @@ module Checksumdir
         end
         rel = relative_path(root, p)
         next if rel.nil? || rel.empty?
+        next unless safe_path?(rel)
         next if ignored?(rel, ignores)
         next if DEFAULT_IGNORE_DIRS.include?(File.basename(File.dirname(p)))
         h = Hasher.digest(p, algorithm: algorithm)
@@ -91,6 +92,7 @@ module Checksumdir
     def self.safe_path?(path)
       return false unless path.is_a?(String)
       return false if path.empty? || path.include?("\0")
+      return false if path.bytes.any? { |b| b < 0x20 || b == 0x7f }
       return false if path.start_with?("/") || path.start_with?("\\")
       !path.split(/[\/\\]/).include?("..")
     end

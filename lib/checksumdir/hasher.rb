@@ -4,7 +4,7 @@ module Checksumdir
     CHUNK_SIZE = 64 * 1024
 
     def self.digest(path, algorithm: DEFAULT_ALGORITHM)
-      digest = Digest.const_get(algorithm.to_s.upcase).new
+      digest = Digest.const_get(algorithm.to_s.upcase, false).new
       File.open(path, "rb") do |f|
         while (chunk = f.read(CHUNK_SIZE))
           digest.update(chunk)
@@ -17,7 +17,7 @@ module Checksumdir
 
     def self.validate_algorithm!(name)
       raise ArgumentError, "unknown hash algorithm: #{name}" unless name.to_s.match?(/\A[A-Za-z0-9_]+\z/)
-      klass = Digest.const_get(name.to_s.upcase)
+      klass = Digest.const_get(name.to_s.upcase, false)
       instance = klass.new
       unless instance.respond_to?(:update) && instance.respond_to?(:hexdigest)
         raise ArgumentError, "unknown hash algorithm: #{name}"

@@ -11,7 +11,9 @@ module Checksumdir
         end
       end
       digest.hexdigest
-    rescue Errno::ENOENT, Errno::EISDIR, Errno::EACCES, NameError
+    rescue Errno::ENOENT, Errno::EISDIR, Errno::EACCES, Errno::EPERM,
+           Errno::ENXIO, Errno::ENOTDIR, NameError, ArgumentError,
+           IOError, SystemCallError
       nil
     end
 

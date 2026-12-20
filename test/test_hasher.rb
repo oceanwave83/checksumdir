@@ -15,4 +15,17 @@ class TestHasher < Minitest::Test
   def test_missing_returns_nil
     assert_nil Checksumdir::Hasher.digest("/no/such/file/here")
   end
+
+  def test_digest_invalid_algorithm_returns_nil
+    Dir.mktmpdir do |d|
+      path = File.join(d, "a.txt")
+      File.write(path, "hello")
+      assert_nil Checksumdir::Hasher.digest(path, algorithm: "Object")
+    end
+  end
+
+  def test_validate_algorithm_rejects_non_digest_constant
+    assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("Object") }
+    assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("String") }
+  end
 end

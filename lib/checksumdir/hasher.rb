@@ -4,6 +4,8 @@ module Checksumdir
     CHUNK_SIZE = 64 * 1024
 
     def self.digest(path, algorithm: DEFAULT_ALGORITHM)
+      return nil unless File.file?(path)
+
       begin
         klass = validate_algorithm!(algorithm)
       rescue ArgumentError

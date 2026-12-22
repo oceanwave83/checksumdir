@@ -16,6 +16,12 @@ class TestManifest < Minitest::Test
     assert_equal ["a.txt", "sub/b.txt"], entries.map(&:path)
   end
 
+  def test_generate_skips_symlink
+    File.symlink(File.join(@dir, "a.txt"), File.join(@dir, "link.txt"))
+    entries = Checksumdir::Manifest.generate(@dir)
+    assert_equal ["a.txt", "sub/b.txt"], entries.map(&:path)
+  end
+
   def test_format_roundtrip
     entries = Checksumdir::Manifest.generate(@dir)
     text = Checksumdir::Manifest.format(entries)

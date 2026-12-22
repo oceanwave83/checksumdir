@@ -28,6 +28,16 @@ class TestHasher < Minitest::Test
     assert_nil Checksumdir::Hasher.digest(Dir.mktmpdir)
   end
 
+  def test_digest_symlink_returns_nil
+    Dir.mktmpdir do |d|
+      target = File.join(d, "target.txt")
+      File.write(target, "hello")
+      link = File.join(d, "link.txt")
+      File.symlink(target, link)
+      assert_nil Checksumdir::Hasher.digest(link)
+    end
+  end
+
   def test_validate_algorithm_rejects_non_digest_constant
     assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("Object") }
     assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("String") }

@@ -9,7 +9,13 @@ module Checksumdir
       root = File.expand_path(root)
       entries = []
       Find.find(root) do |p|
-        if File.directory?(p)
+        begin
+          stat = File.lstat(p)
+        rescue SystemCallError, ArgumentError, TypeError
+          next
+        end
+
+        if stat.directory?
           if p != root
             rel = relative_path(root, p)
             if rel.nil? || rel.empty? || !safe_path?(rel) || ignored?(rel, ignores) || DEFAULT_IGNORE_DIRS.include?(File.basename(p))
@@ -19,7 +25,8 @@ module Checksumdir
           end
           next
         end
-        next unless File.file?(p)
+
+        next unless stat.file?
         rel = relative_path(root, p)
         next if rel.nil? || rel.empty?
         next unless safe_path?(rel)
@@ -53,7 +60,7 @@ module Checksumdir
           next
         end
         full = File.join(root, e.path)
-        if !File.file?(full)
+        if !Hasher.regular_file?(full)
           results << { entry: e, status: :missing }
         else
           actual = Hasher.digest(full, algorithm: algorithm)

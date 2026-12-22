@@ -4,7 +4,7 @@ module Checksumdir
     CHUNK_SIZE = 64 * 1024
 
     def self.digest(path, algorithm: DEFAULT_ALGORITHM)
-      return nil unless File.file?(path)
+      return nil unless regular_file?(path)
 
       begin
         klass = validate_algorithm!(algorithm)
@@ -13,16 +13,27 @@ module Checksumdir
       end
 
       digest = klass.new
-      File.open(path, "rb") do |f|
+      flags = File::RDONLY
+      flags |= File::BINARY if File.const_defined?(:BINARY)
+      flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+
+      File.open(path, flags) do |f|
+        return nil unless f.stat.file?
         while (chunk = f.read(CHUNK_SIZE))
           digest.update(chunk)
         end
       end
       digest.hexdigest
     rescue Errno::ENOENT, Errno::EISDIR, Errno::EACCES, Errno::EPERM,
-           Errno::ENXIO, Errno::ENOTDIR, NameError, ArgumentError,
+           Errno::ENXIO, Errno::ENOTDIR, Errno::ELOOP, NameError, ArgumentError,
            IOError, SystemCallError
       nil
+    end
+
+    def self.regular_file?(path)
+      File.lstat(path).file?
+    rescue SystemCallError, ArgumentError, TypeError
+      false
     end
 
     def self.validate_algorithm!(name)

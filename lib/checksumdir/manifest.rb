@@ -15,6 +15,11 @@ module Checksumdir
           next
         end
 
+        if stat.symlink?
+          Find.prune
+          next
+        end
+
         if stat.directory?
           if p != root
             rel = relative_path(root, p)

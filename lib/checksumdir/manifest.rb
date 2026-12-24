@@ -64,6 +64,10 @@ module Checksumdir
           results << { entry: e, status: :invalid }
           next
         end
+        if symlink_path_component?(root, e.path)
+          results << { entry: e, status: :missing }
+          next
+        end
         full = File.join(root, e.path)
         if !Hasher.regular_file?(full)
           results << { entry: e, status: :missing }
@@ -108,6 +112,22 @@ module Checksumdir
       return false if path.bytes.any? { |b| b < 0x20 || b == 0x7f }
       return false if path.start_with?("/") || path.start_with?("\\")
       !path.split(/[\/\\]/).include?("..")
+    end
+
+    def self.symlink_path_component?(root, rel)
+      separator = File::SEPARATOR
+      parts = rel.to_s.split(File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/)
+      current = root.to_s
+      parts[0...-1].each do |part|
+        next if part.nil? || part.empty? || part == "."
+        current = File.join(current, part)
+        begin
+          return true if File.lstat(current).symlink?
+        rescue SystemCallError, ArgumentError, TypeError
+          return true
+        end
+      end
+      false
     end
   end
 end

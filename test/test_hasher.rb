@@ -38,6 +38,14 @@ class TestHasher < Minitest::Test
     end
   end
 
+  def test_digest_fifo_returns_nil
+    Dir.mktmpdir do |d|
+      path = File.join(d, "fifo")
+      File.mkfifo(path)
+      assert_nil Checksumdir::Hasher.digest(path)
+    end
+  end
+
   def test_validate_algorithm_rejects_non_digest_constant
     assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("Object") }
     assert_raises(ArgumentError) { Checksumdir::Hasher.validate_algorithm!("String") }

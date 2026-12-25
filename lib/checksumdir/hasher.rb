@@ -16,6 +16,7 @@ module Checksumdir
       flags = File::RDONLY
       flags |= File::BINARY if File.const_defined?(:BINARY)
       flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
+      flags |= File::NONBLOCK if File.const_defined?(:NONBLOCK)
 
       File.open(path, flags) do |f|
         return nil unless f.stat.file?

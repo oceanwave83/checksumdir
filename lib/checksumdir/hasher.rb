@@ -4,7 +4,12 @@ module Checksumdir
     CHUNK_SIZE = 64 * 1024
 
     def self.digest(path, algorithm: DEFAULT_ALGORITHM)
-      return nil unless regular_file?(path)
+      begin
+        original_stat = File.lstat(path)
+      rescue SystemCallError, ArgumentError, TypeError
+        return nil
+      end
+      return nil unless original_stat.file?
 
       begin
         klass = validate_algorithm!(algorithm)
@@ -19,7 +24,12 @@ module Checksumdir
       flags |= File::NONBLOCK if File.const_defined?(:NONBLOCK)
 
       File.open(path, flags) do |f|
-        return nil unless f.stat.file?
+        opened_stat = f.stat
+        return nil unless opened_stat.file?
+        if !(opened_stat.dev == original_stat.dev && opened_stat.ino == original_stat.ino) &&
+           !(original_stat.dev.zero? && original_stat.ino.zero?)
+          return nil
+        end
         while (chunk = f.read(CHUNK_SIZE))
           digest.update(chunk)
         end

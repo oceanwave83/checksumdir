@@ -73,7 +73,9 @@ module Checksumdir
           results << { entry: e, status: :missing }
         else
           actual = Hasher.digest(full, algorithm: algorithm)
-          if actual == e.hash.to_s.downcase
+          if symlink_path_component?(root, e.path)
+            results << { entry: e, status: :missing }
+          elsif actual == e.hash.to_s.downcase
             results << { entry: e, status: :ok }
           else
             results << { entry: e, status: :mismatch, actual: actual }

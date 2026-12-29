@@ -23,7 +23,8 @@ module Checksumdir
         if stat.directory?
           if p != root
             rel = relative_path(root, p)
-            if rel.nil? || rel.empty? || !safe_path?(rel) || ignored?(rel, ignores) || DEFAULT_IGNORE_DIRS.include?(File.basename(p))
+            if rel.nil? || rel.empty? || !safe_path?(rel) || ignored?(rel, ignores) ||
+               DEFAULT_IGNORE_DIRS.include?(File.basename(p)) || symlink_path_component?(root, rel)
               Find.prune
               next
             end
@@ -35,10 +36,13 @@ module Checksumdir
         rel = relative_path(root, p)
         next if rel.nil? || rel.empty?
         next unless safe_path?(rel)
+        next if symlink_path_component?(root, rel)
         next if ignored?(rel, ignores)
         next if DEFAULT_IGNORE_DIRS.include?(File.basename(File.dirname(p)))
         h = Hasher.digest(p, algorithm: algorithm)
-        entries << Entry.new(hash: h, path: rel) unless h.nil?
+        next if h.nil?
+        next if symlink_path_component?(root, rel)
+        entries << Entry.new(hash: h, path: rel)
       end
       entries.sort_by(&:path)
     end

@@ -12,6 +12,15 @@ class TestHasher < Minitest::Test
     end
   end
 
+  def test_digest_binary
+    Dir.mktmpdir do |d|
+      path = File.join(d, "binary.bin")
+      data = (0..255).to_a.pack("C*")
+      File.binwrite(path, data)
+      assert_equal Digest::SHA256.hexdigest(data), Checksumdir::Hasher.digest(path)
+    end
+  end
+
   def test_missing_returns_nil
     assert_nil Checksumdir::Hasher.digest("/no/such/file/here")
   end

@@ -24,6 +24,7 @@ module Checksumdir
       flags |= File::NONBLOCK if File.const_defined?(:NONBLOCK)
 
       File.open(path, flags) do |f|
+        f.set_encoding(Encoding::BINARY) if f.respond_to?(:set_encoding)
         opened_stat = f.stat
         return nil unless opened_stat.file?
         if !(opened_stat.dev == original_stat.dev && opened_stat.ino == original_stat.ino) &&
@@ -37,7 +38,7 @@ module Checksumdir
       digest.hexdigest
     rescue Errno::ENOENT, Errno::EISDIR, Errno::EACCES, Errno::EPERM,
            Errno::ENXIO, Errno::ENOTDIR, Errno::ELOOP, NameError, ArgumentError,
-           IOError, SystemCallError
+           IOError, SystemCallError, EncodingError
       nil
     end
 

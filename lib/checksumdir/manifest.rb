@@ -39,7 +39,7 @@ module Checksumdir
         next if symlink_path_component?(root, rel)
         next if ignored?(rel, ignores)
         next if DEFAULT_IGNORE_DIRS.include?(File.basename(File.dirname(p)))
-        h = Hasher.digest(p, algorithm: algorithm)
+        h = Hasher.digest(p, algorithm: algorithm, root: root)
         next if h.nil?
         next if symlink_path_component?(root, rel)
         entries << Entry.new(hash: h, path: rel)
@@ -76,7 +76,7 @@ module Checksumdir
         if !Hasher.regular_file?(full)
           results << { entry: e, status: :missing }
         else
-          actual = Hasher.digest(full, algorithm: algorithm)
+          actual = Hasher.digest(full, algorithm: algorithm, root: root)
           if symlink_path_component?(root, e.path)
             results << { entry: e, status: :missing }
           elsif actual == e.hash.to_s.downcase

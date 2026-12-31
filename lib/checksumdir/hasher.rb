@@ -3,7 +3,10 @@ module Checksumdir
     DEFAULT_ALGORITHM = "sha256"
     CHUNK_SIZE = 64 * 1024
 
-    def self.digest(path, algorithm: DEFAULT_ALGORITHM)
+    def self.digest(path, algorithm: DEFAULT_ALGORITHM, root: nil)
+      path = path.to_s
+      return nil if symlink_path_component?(path, root: root)
+
       begin
         original_stat = File.lstat(path)
       rescue SystemCallError, ArgumentError, TypeError
@@ -25,6 +28,7 @@ module Checksumdir
 
       File.open(path, flags) do |f|
         f.set_encoding(Encoding::BINARY) if f.respond_to?(:set_encoding)
+        return nil if symlink_path_component?(path, root: root)
         opened_stat = f.stat
         return nil unless opened_stat.file?
         if !(opened_stat.dev == original_stat.dev && opened_stat.ino == original_stat.ino) &&
@@ -35,6 +39,7 @@ module Checksumdir
           digest.update(chunk)
         end
       end
+      return nil if symlink_path_component?(path, root: root)
       digest.hexdigest
     rescue Errno::ENOENT, Errno::EISDIR, Errno::EACCES, Errno::EPERM,
            Errno::ENXIO, Errno::ENOTDIR, Errno::ELOOP, NameError, ArgumentError,
@@ -60,5 +65,52 @@ module Checksumdir
     rescue NameError, TypeError, NoMethodError, ArgumentError
       raise ArgumentError, "unknown hash algorithm: #{name}"
     end
+
+    def self.symlink_path_component?(path, root: nil)
+      path = path.to_s
+      return false if path.empty?
+
+      if root
+        root = root.to_s
+        separator = File::SEPARATOR
+        prefix = root.empty? ? "" : root.chomp(separator) + separator
+        if root.empty? || path == root || !path.start_with?(prefix)
+          check_symlink_components(path)
+        else
+          regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
+          current = root.empty? ? "" : root.chomp(separator)
+          current = separator if current.empty?
+          path[prefix.length..].split(regexp).each do |part|
+            next if part.nil? || part.empty? || part == "."
+            current = File.join(current, part)
+            begin
+              return true if File.lstat(current).symlink?
+            rescue SystemCallError, ArgumentError, TypeError
+              return true
+            end
+          end
+          false
+        end
+      else
+        check_symlink_components(path)
+      end
+    end
+
+    def self.check_symlink_components(path)
+      separator = File::SEPARATOR
+      regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
+      current = path.start_with?(separator) || (File::ALT_SEPARATOR && path.start_with?(File::ALT_SEPARATOR)) ? separator : ""
+      path.split(regexp).each do |part|
+        next if part.nil? || part.empty? || part == "."
+        current = File.join(current, part)
+        begin
+          return true if File.lstat(current).symlink?
+        rescue SystemCallError, ArgumentError, TypeError
+          return true
+        end
+      end
+      false
+    end
+    private_class_method :check_symlink_components
   end
 end

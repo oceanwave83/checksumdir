@@ -121,9 +121,33 @@ module Checksumdir
     end
 
     def self.symlink_path_component?(root, rel)
+      return true if rel.nil?
+      root = root.to_s
+      rel = rel.to_s
+      return true if root.empty?
+
+      begin
+        expanded_root = File.expand_path(root)
+        expanded_path = File.expand_path(rel, expanded_root)
+      rescue ArgumentError, TypeError
+        return true
+      end
+
+      prefix = expanded_root == File::SEPARATOR ? File::SEPARATOR : expanded_root + File::SEPARATOR
+      return true unless expanded_path == expanded_root || expanded_path.start_with?(prefix)
+
+      begin
+        return true if File.lstat(root).symlink?
+      rescue SystemCallError, ArgumentError, TypeError
+        return true
+      end
+
       separator = File::SEPARATOR
-      parts = rel.to_s.split(File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/)
-      current = root.to_s
+      regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
+      parts = rel.split(regexp)
+      return true if parts.include?("..")
+
+      current = root
       parts[0...-1].each do |part|
         next if part.nil? || part.empty? || part == "."
         current = File.join(current, part)
@@ -134,6 +158,8 @@ module Checksumdir
         end
       end
       false
+    rescue SystemCallError, ArgumentError, TypeError
+      true
     end
   end
 end

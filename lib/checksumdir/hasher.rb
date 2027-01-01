@@ -68,32 +68,48 @@ module Checksumdir
 
     def self.symlink_path_component?(path, root: nil)
       path = path.to_s
-      return false if path.empty?
+      return check_symlink_components(path) if root.nil?
 
-      if root
-        root = root.to_s
-        separator = File::SEPARATOR
-        prefix = root.empty? ? "" : root.chomp(separator) + separator
-        if root.empty? || path == root || !path.start_with?(prefix)
-          check_symlink_components(path)
-        else
-          regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
-          current = root.empty? ? "" : root.chomp(separator)
-          current = separator if current.empty?
-          path[prefix.length..].split(regexp).each do |part|
-            next if part.nil? || part.empty? || part == "."
-            current = File.join(current, part)
-            begin
-              return true if File.lstat(current).symlink?
-            rescue SystemCallError, ArgumentError, TypeError
-              return true
-            end
-          end
-          false
-        end
-      else
-        check_symlink_components(path)
+      root = root.to_s
+      return check_symlink_components(path) if root.empty?
+
+      begin
+        expanded_root = File.expand_path(root)
+        expanded_path = File.expand_path(path, expanded_root)
+      rescue ArgumentError, TypeError
+        return true
       end
+
+      prefix = expanded_root == File::SEPARATOR ? File::SEPARATOR : expanded_root + File::SEPARATOR
+      return true unless expanded_path == expanded_root || expanded_path.start_with?(prefix)
+
+      begin
+        return true if File.lstat(root).symlink?
+      rescue SystemCallError, ArgumentError, TypeError
+        return true
+      end
+
+      separator = File::SEPARATOR
+      root_prefix = root.chomp(separator) + separator
+      if path == root || !path.start_with?(root_prefix)
+        return check_symlink_components(path)
+      end
+
+      regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
+      current = root.chomp(separator)
+      current = separator if current.empty?
+      path[root_prefix.length..].split(regexp).each do |part|
+        next if part.nil? || part.empty? || part == "."
+        current = File.join(current, part)
+        begin
+          return true if File.lstat(current).symlink?
+        rescue SystemCallError, ArgumentError, TypeError
+          return true
+        end
+      end
+      false
+    rescue SystemCallError, ArgumentError, TypeError
+      true
     end
 
     def self.check_symlink_components(path)

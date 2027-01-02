@@ -128,13 +128,20 @@ module Checksumdir
 
       begin
         expanded_root = File.expand_path(root)
-        expanded_path = File.expand_path(rel, expanded_root)
+        expanded_path =
+          if rel.start_with?(File::SEPARATOR) || (File::ALT_SEPARATOR && rel.start_with?(File::ALT_SEPARATOR))
+            File.expand_path(rel)
+          else
+            File.expand_path(rel, expanded_root)
+          end
       rescue ArgumentError, TypeError
         return true
       end
 
       prefix = expanded_root == File::SEPARATOR ? File::SEPARATOR : expanded_root + File::SEPARATOR
       return true unless expanded_path == expanded_root || expanded_path.start_with?(prefix)
+
+      root = expanded_root
 
       begin
         return true if File.lstat(root).symlink?
@@ -143,12 +150,24 @@ module Checksumdir
       end
 
       separator = File::SEPARATOR
-      regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
-      parts = rel.split(regexp)
-      return true if parts.include?("..")
+      alt = File::ALT_SEPARATOR
+      regexp = alt ? /#{Regexp.escape(separator)}|#{Regexp.escape(alt)}/ : /#{Regexp.escape(separator)}/
+
+      if rel.start_with?(separator) || (alt && rel.start_with?(alt))
+        root_prefix = root == separator ? separator : root + separator
+        if rel == root
+          relative_parts = []
+        elsif rel.start_with?(root_prefix)
+          relative_parts = rel[root_prefix.length..].split(regexp)
+        else
+          return true
+        end
+      else
+        relative_parts = rel.split(regexp)
+      end
 
       current = root
-      parts[0...-1].each do |part|
+      relative_parts.each do |part|
         next if part.nil? || part.empty? || part == "."
         current = File.join(current, part)
         begin

@@ -75,13 +75,25 @@ module Checksumdir
 
       begin
         expanded_root = File.expand_path(root)
-        expanded_path = File.expand_path(path, expanded_root)
+      rescue ArgumentError, TypeError
+        return true
+      end
+
+      begin
+        expanded_path =
+          if path.start_with?(File::SEPARATOR) || (File::ALT_SEPARATOR && path.start_with?(File::ALT_SEPARATOR))
+            File.expand_path(path)
+          else
+            File.expand_path(path, expanded_root)
+          end
       rescue ArgumentError, TypeError
         return true
       end
 
       prefix = expanded_root == File::SEPARATOR ? File::SEPARATOR : expanded_root + File::SEPARATOR
       return true unless expanded_path == expanded_root || expanded_path.start_with?(prefix)
+
+      root = expanded_root
 
       begin
         return true if File.lstat(root).symlink?
@@ -90,15 +102,24 @@ module Checksumdir
       end
 
       separator = File::SEPARATOR
-      root_prefix = root.chomp(separator) + separator
-      if path == root || !path.start_with?(root_prefix)
-        return check_symlink_components(path)
+      alt = File::ALT_SEPARATOR
+      regexp = alt ? /#{Regexp.escape(separator)}|#{Regexp.escape(alt)}/ : /#{Regexp.escape(separator)}/
+
+      if path.start_with?(separator) || (alt && path.start_with?(alt))
+        root_prefix = root == separator ? separator : root + separator
+        if path == root
+          relative_parts = []
+        elsif path.start_with?(root_prefix)
+          relative_parts = path[root_prefix.length..].split(regexp)
+        else
+          return true
+        end
+      else
+        relative_parts = path.split(regexp)
       end
 
-      regexp = File::ALT_SEPARATOR ? /#{Regexp.escape(separator)}|#{Regexp.escape(File::ALT_SEPARATOR)}/ : /#{Regexp.escape(separator)}/
-      current = root.chomp(separator)
-      current = separator if current.empty?
-      path[root_prefix.length..].split(regexp).each do |part|
+      current = root
+      relative_parts.each do |part|
         next if part.nil? || part.empty? || part == "."
         current = File.join(current, part)
         begin
